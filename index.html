@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>よめるかな？</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: linear-gradient(170deg, #c9e8ff 0%, #e7f3ff 45%, #f3e9ff 100%);
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .screen { display: none; height: 100%; flex-direction: column; }
+  .screen.active { display: flex; }
+  .pill-btn {
+    border: none; border-radius: 99px;
+    padding: 12px 18px;
+    font-size: 17px; font-weight: bold; font-family: inherit;
+    color: #fff; cursor: pointer;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.15);
+  }
+  .pill-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.15); }
+
+  /* ---- なかまえらび ---- */
+  #select { overflow-y: auto; padding: 12px; }
+  #select h1 {
+    text-align: center; font-size: 26px; color: #8a5cf0;
+    text-shadow: 0 2px 0 #fff; padding: 8px 0 2px;
+  }
+  #select .subtitle { text-align: center; font-size: 14px; color: #9a8ab8; margin-bottom: 12px; }
+  #homeBtn { background: #ffb24d; margin-top: max(0px, env(safe-area-inset-top)); align-self: flex-start; }
+  #groupGrid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    max-width: 520px; margin: 0 auto; padding-bottom: 30px;
+  }
+  .group-btn {
+    border: none; border-radius: 24px;
+    background: #fff;
+    font-family: inherit;
+    font-size: 22px; font-weight: bold;
+    color: #5a4a62;
+    padding: 18px 8px;
+    cursor: pointer;
+    box-shadow: 0 5px 0 var(--c);
+  }
+  .group-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--c); }
+  .group-btn .gicon { display: block; font-size: 40px; margin-bottom: 4px; }
+  .group-btn small { display: block; font-size: 13px; color: #a89ab2; margin-top: 4px; }
+
+  /* ---- ゲーム画面 ---- */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: max(8px, env(safe-area-inset-top)) 12px 4px;
+  }
+  #backBtn { background: #ffb24d; }
+  #replayBtn { background: #5ec9f5; }
+  #progress { text-align: center; font-size: 22px; min-height: 28px; letter-spacing: 2px; }
+
+  #wordWrap { text-align: center; padding: 6px 14px 2px; }
+  #word {
+    display: inline-flex; gap: 2px;
+    background: #fffdf6; border: 5px solid #c0a8f0; border-radius: 22px;
+    padding: 10px 22px;
+    cursor: pointer;
+    box-shadow: 0 5px 0 rgba(0,0,0,0.10);
+  }
+  #word .mora {
+    font-size: min(16vw, 76px); font-weight: bold; color: #4a3a66;
+    line-height: 1.1; padding: 0 2px; border-radius: 10px;
+    transition: background 0.15s, color 0.15s, transform 0.15s;
+  }
+  #word .mora.lit { color: #e8612c; background: #fff0b8; transform: translateY(-4px); }
+  #word .speaker { font-size: 22px; align-self: flex-start; margin-left: 6px; color: #9b8cf5; }
+  #say { text-align: center; font-size: 13px; color: #9a8ab8; margin: 2px 0 4px; }
+  #prompt {
+    text-align: center; font-size: 18px; font-weight: bold; color: #6a4aa8;
+    margin: 2px 14px 6px;
+  }
+
+  #choices {
+    flex: 1;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+    align-content: center; align-items: center;
+    padding: 4px 14px max(14px, env(safe-area-inset-bottom));
+    max-width: 620px; width: 100%; margin: 0 auto;
+  }
+  .choice {
+    border: none; border-radius: 24px;
+    background: #fff;
+    aspect-ratio: 1;
+    display: flex; align-items: center; justify-content: center;
+    font-size: min(20vw, 92px);
+    cursor: pointer;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.12);
+    transition: transform 0.2s, opacity 0.2s, box-shadow 0.2s;
+  }
+  .choice:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,0.12); }
+  .choice.win {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 6px #ffe08a, 0 8px 18px rgba(0,0,0,0.18);
+  }
+  .choice.dim { opacity: 0.3; }
+  .choice.shake { animation: shake 0.5s; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-8px); }
+    75% { transform: translateX(8px); }
+  }
+  .choice.hint { animation: bob 0.7s infinite; }
+  @keyframes bob {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+
+  /* ---- できた！ ---- */
+  #celebrate {
+    position: fixed; inset: 0;
+    display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    background: rgba(245, 240, 255, 0.92);
+    z-index: 50;
+  }
+  #celebrate.show { display: flex; }
+  #celebrate .big {
+    font-size: 46px; font-weight: bold; color: #8a5cf0;
+    text-shadow: 0 3px 0 #fff;
+    animation: pop 0.5s ease;
+  }
+  #celebrate .stars { font-size: 42px; margin: 10px 0 26px; animation: pop 0.7s ease; }
+  @keyframes pop {
+    0% { transform: scale(0); }
+    70% { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
+  #celebrate .actions { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
+  #againBtn { background: #9b8cf5; }
+  #otherBtn { background: #56c992; }
+  .confetti {
+    position: fixed; top: -40px;
+    font-size: 28px;
+    animation: fall linear forwards;
+    z-index: 49;
+    pointer-events: none;
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(720deg); }
+  }
+</style>
+</head>
+<body>
+
+<!-- なかまえらび -->
+<div id="select" class="screen active">
+  <button id="homeBtn" class="pill-btn" onclick="location.href='../'">🏠</button>
+  <h1>📖 よめるかな？ 📖</h1>
+  <p class="subtitle">どの なかまで あそぶ？</p>
+  <div id="groupGrid"></div>
+  <p style="text-align:center; font-size:11px; color:#9a8ab8; padding-bottom:8px;">こえ: VOICEVOX:ずんだもん</p>
+</div>
+
+<!-- ゲーム -->
+<div id="game" class="screen">
+  <div class="topbar">
+    <button id="backBtn" class="pill-btn">← もどる</button>
+    <button id="replayBtn" class="pill-btn">🔊 きく</button>
+  </div>
+  <div id="progress"></div>
+  <div id="wordWrap">
+    <div id="word"></div>
+  </div>
+  <p id="say">👆 もじを タップ すると よんでくれるよ</p>
+  <p id="prompt">どの え かな？</p>
+  <div id="choices"></div>
+</div>
+
+<!-- できた！ -->
+<div id="celebrate">
+  <div class="big">ぜんぶ よめた！</div>
+  <div class="stars">⭐⭐⭐⭐⭐</div>
+  <div class="actions">
+    <button id="againBtn" class="pill-btn">もういちど</button>
+    <button id="otherBtn" class="pill-btn">ちがう なかま</button>
+  </div>
+</div>
+
+<script>
+// ---------- データ ----------
+const GROUPS = [
+  { label: "どうぶつ", icon: "🐾", color: "#ff8fab", words: [
+    { w: "いぬ", e: "🐶" }, { w: "ねこ", e: "🐱" }, { w: "さる", e: "🐵" },
+    { w: "うま", e: "🐴" }, { w: "うし", e: "🐄" }, { w: "とり", e: "🐦" },
+    { w: "ぞう", e: "🐘" }, { w: "ぶた", e: "🐷" },
+  ]},
+  { label: "たべもの", icon: "🍎", color: "#ffb24d", words: [
+    { w: "りんご", e: "🍎" }, { w: "ばなな", e: "🍌" }, { w: "いちご", e: "🍓" },
+    { w: "みかん", e: "🍊" }, { w: "ぶどう", e: "🍇" }, { w: "とまと", e: "🍅" },
+    { w: "たまご", e: "🥚" }, { w: "ぱん", e: "🍞" },
+  ]},
+  { label: "のりもの", icon: "🚗", color: "#5ec9f5", words: [
+    { w: "くるま", e: "🚗" }, { w: "でんしゃ", e: "🚃" }, { w: "ばす", e: "🚌" },
+    { w: "ふね", e: "🚢" }, { w: "ひこうき", e: "✈️" }, { w: "じてんしゃ", e: "🚲" },
+  ]},
+  { label: "しぜん", icon: "🌸", color: "#56c992", words: [
+    { w: "はな", e: "🌸" }, { w: "つき", e: "🌙" }, { w: "ほし", e: "⭐" },
+    { w: "にじ", e: "🌈" }, { w: "ゆき", e: "⛄" }, { w: "うみ", e: "🌊" },
+    { w: "くも", e: "☁️" }, { w: "たいよう", e: "☀️" },
+  ]},
+];
+const PRAISES = ["すごい！", "じょうずだね！", "やったね！", "せいかい！"];
+
+// 小さい かな は まえの もじ にくっつけて「モーラ」にする（しゃ・きゅ など）
+const SMALL = "ゃゅょぁぃぅぇぉゎャュョッー";
+function toMorae(word) {
+  const m = [];
+  for (const ch of word) {
+    if (m.length && SMALL.includes(ch)) m[m.length - 1] += ch;
+    else m.push(ch);
+  }
+  return m;
+}
+
+// ---------- 音 ----------
+// VOICEVOX(ずんだもん)で録音した音声があれば再生、なければ端末の読み上げ
+let VOICE = {};
+fetch("voice/manifest.json").then(r => r.ok ? r.json() : {}).then(m => { VOICE = m; }).catch(() => {});
+let voiceEl = null;
+function speak(text) { speakSeq([text]); }
+function speakSeq(parts, opts) {
+  opts = opts || {};
+  if (voiceEl) { voiceEl.onended = null; voiceEl.pause(); }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  playNext(parts.slice(), 0, opts);
+}
+function playNext(parts, i, opts) {
+  if (!parts.length) { if (opts.onDone) opts.onDone(); return; }
+  const text = parts.shift();
+  if (opts.onStart) opts.onStart(i, text);
+  if (VOICE[text]) {
+    if (!voiceEl) voiceEl = new Audio();
+    voiceEl.src = "voice/" + VOICE[text];
+    voiceEl.onended = () => playNext(parts, i + 1, opts);
+    voiceEl.play().catch(() => fallbackSpeak(text, parts, i, opts));
+  } else {
+    fallbackSpeak(text, parts, i, opts);
+  }
+}
+function fallbackSpeak(text, parts, i, opts) {
+  if (!("speechSynthesis" in window)) { playNext(parts, i + 1, opts); return; }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ja-JP";
+  u.rate = opts.rate || 0.85;
+  u.onend = () => playNext(parts, i + 1, opts);
+  speechSynthesis.speak(u);
+}
+
+let audioCtx = null;
+function getAC() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function playNotes(freqs, interval, dur, vol) {
+  try {
+    const ac = getAC();
+    freqs.forEach((freq, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.frequency.value = freq;
+      osc.type = "sine";
+      gain.gain.setValueAtTime(vol, ac.currentTime + i * interval);
+      gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + i * interval + dur);
+      osc.connect(gain).connect(ac.destination);
+      osc.start(ac.currentTime + i * interval);
+      osc.stop(ac.currentTime + i * interval + dur + 0.05);
+    });
+  } catch (e) { /* 音が出なくても続行 */ }
+}
+const ding = () => playNotes([988], 0, 0.3, 0.15);
+const chime = () => playNotes([523, 659, 784, 1047], 0.12, 0.4, 0.18);
+const buzz = () => playNotes([220], 0, 0.25, 0.1);
+const tick = () => playNotes([660], 0, 0.12, 0.08);
+
+// ---------- なかまえらび ----------
+const selectScreen = document.getElementById("select");
+const gameScreen = document.getElementById("game");
+const groupGrid = document.getElementById("groupGrid");
+
+for (const group of GROUPS) {
+  const btn = document.createElement("button");
+  btn.className = "group-btn";
+  btn.style.setProperty("--c", group.color);
+  btn.innerHTML = `<span class="gicon">${group.icon}</span>${group.label}<small>${group.words.length}もん</small>`;
+  btn.addEventListener("click", () => startGame(group));
+  groupGrid.appendChild(btn);
+}
+
+document.getElementById("backBtn").addEventListener("click", () => {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  gameScreen.classList.remove("active");
+  selectScreen.classList.add("active");
+});
+
+// ---------- ゲーム ----------
+const wordEl = document.getElementById("word");
+const choicesEl = document.getElementById("choices");
+const progressEl = document.getElementById("progress");
+const promptEl = document.getElementById("prompt");
+
+let currentGroup = null;
+let queue = [];        // 出題する単語（シャッフル済み）
+let target = null;     // いまの正解 {w, e}
+let correctCount = 0;
+let wrongTries = 0;
+let answering = false;
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function startGame(group) {
+  currentGroup = group;
+  queue = shuffle(group.words);
+  correctCount = 0;
+  selectScreen.classList.remove("active");
+  gameScreen.classList.add("active");
+  speak("よんでみよう！");
+  nextQuestion();
+}
+
+function nextQuestion() {
+  if (queue.length === 0) {
+    setTimeout(celebrate, 600);
+    return;
+  }
+  target = queue.pop();
+  wrongTries = 0;
+  answering = false;
+
+  // ことばを モーラごとに表示（タップで読み上げ・ハイライト用）
+  wordEl.innerHTML = "";
+  for (const mora of toMorae(target.w)) {
+    const span = document.createElement("span");
+    span.className = "mora";
+    span.textContent = mora;
+    wordEl.appendChild(span);
+  }
+  const sp = document.createElement("span");
+  sp.className = "speaker";
+  sp.textContent = "🔊";
+  wordEl.appendChild(sp);
+
+  // えらぶ え：正解１つ＋おなじ なかまから ２つ
+  const others = shuffle(currentGroup.words.filter(x => x.w !== target.w)).slice(0, 2);
+  const opts = shuffle([target, ...others]);
+  choicesEl.innerHTML = "";
+  opts.forEach(item => {
+    const btn = document.createElement("button");
+    btn.className = "choice";
+    btn.textContent = item.e;
+    btn.dataset.word = item.w;
+    btn.addEventListener("click", () => choose(btn, item));
+    choicesEl.appendChild(btn);
+  });
+
+  progressEl.textContent =
+    "⭐".repeat(correctCount) + "☆".repeat(currentGroup.words.length - correctCount);
+  promptEl.textContent = "どの え かな？";
+  setTimeout(tick, 150);
+}
+
+// ことばを １モーラずつ読み上げ、さいごに ぜんぶ
+function soundOut() {
+  const moras = [...wordEl.querySelectorAll(".mora")];
+  const parts = moras.map(m => m.textContent).concat([target.w]);
+  speakSeq(parts, {
+    rate: 0.75,
+    onStart: (i) => {
+      moras.forEach(m => m.classList.remove("lit"));
+      if (i < moras.length) moras[i].classList.add("lit");
+      else moras.forEach(m => m.classList.add("lit"));
+    },
+    onDone: () => setTimeout(() => moras.forEach(m => m.classList.remove("lit")), 400),
+  });
+}
+
+wordEl.addEventListener("click", soundOut);
+document.getElementById("replayBtn").addEventListener("click", soundOut);
+
+function choose(btn, item) {
+  if (answering) return;
+  if (item.w === target.w) {
+    answering = true;
+    correctCount++;
+    ding();
+    btn.classList.add("win");
+    for (const c of choicesEl.children) if (c !== btn) c.classList.add("dim");
+    promptEl.textContent = `「${target.w}」だね！`;
+    playNotes([784, 988], 0.15, 0.3, 0.15);
+    speakSeq([target.w, PRAISES[Math.floor(Math.random() * PRAISES.length)]]);
+    progressEl.textContent =
+      "⭐".repeat(correctCount) + "☆".repeat(currentGroup.words.length - correctCount);
+    setTimeout(nextQuestion, 1700);
+  } else {
+    wrongTries++;
+    buzz();
+    btn.classList.add("shake");
+    setTimeout(() => btn.classList.remove("shake"), 600);
+    promptEl.textContent = "もういちど よんでみよう";
+    speakSeq(["ちがうよ。"], { onDone: soundOut });
+    if (wrongTries >= 2) {
+      for (const c of choicesEl.children) {
+        if (c.dataset.word === target.w) c.classList.add("hint");
+      }
+    }
+  }
+}
+
+// ---------- できた！ ----------
+const celebrateEl = document.getElementById("celebrate");
+
+function celebrate() {
+  chime();
+  setTimeout(() => speak("ぜんぶ よめた！がんばったね！"), 400);
+  celebrateEl.classList.add("show");
+  dropConfetti();
+}
+
+function dropConfetti() {
+  const pieces = ["⭐", "🌟", "🎉", "📖", "✨", "🌸"];
+  for (let i = 0; i < 24; i++) {
+    const el = document.createElement("span");
+    el.className = "confetti";
+    el.textContent = pieces[Math.floor(Math.random() * pieces.length)];
+    el.style.left = Math.random() * 100 + "vw";
+    el.style.animationDuration = 1.6 + Math.random() * 1.8 + "s";
+    el.style.animationDelay = Math.random() * 0.6 + "s";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4500);
+  }
+}
+
+document.getElementById("againBtn").addEventListener("click", () => {
+  celebrateEl.classList.remove("show");
+  startGame(currentGroup);
+});
+
+document.getElementById("otherBtn").addEventListener("click", () => {
+  celebrateEl.classList.remove("show");
+  gameScreen.classList.remove("active");
+  selectScreen.classList.add("active");
+});
+</script>
+</body>
+</html>
